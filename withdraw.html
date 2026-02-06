@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Secure Withdrawal</title>
+<style>
+    :root {
+        --primary: #4DAA52;
+        --primary-hover: #3d8a41;
+        --bg-dark: #0f1115;
+        --surface: #1e2126;
+        --text-main: #ffffff;
+        --text-muted: #c0c0c0;
+        --border: #2d323b;
+        --radius: 12px;
+        --warning-yellow: #ffc107;
+        --red-alert: #e53935;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; outline: none; }
+    body {
+        background-color: #000;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        height: 100vh;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        color: var(--text-main);
+        opacity: 0; 
+        transition: opacity 1s ease-in-out; 
+    }
+
+    .app {
+        width: 100%; max-width: 400px; height: 100%; max-height: 850px;
+        background-color: var(--bg-dark); position: relative; overflow-y: auto;
+        display: flex; flex-direction: column; padding-top: 20px; 
+    }
+
+    .header { text-align: center; padding: 20px 20px 30px; font-size: 18px; font-weight: 600; }
+    .main-content { padding: 0 20px; flex-grow: 1; }
+
+    .bank-icon-container { display: flex; justify-content: center; margin-bottom: 30px; }
+    .bank-icon {
+        display: flex; align-items: center; justify-content: center;
+        background-color: var(--primary); border-radius: 50%; padding: 15px;
+        width: 70px; height: 70px; box-shadow: 0 5px 20px rgba(77, 170, 82, 0.4);
+    }
+    .bank-icon svg { width: 40px; height: 40px; fill: #fff; }
+
+    .input-group { position: relative; margin-bottom: 25px; }
+    .input-display-label {
+        position: absolute; top: -8px; left: 15px; background-color: var(--bg-dark);
+        color: var(--text-muted); padding: 2px 8px; border-radius: 6px;
+        font-size: 12px; font-weight: 500; z-index: 10;
+    }
+
+    .input-group input, .input-group select {
+        width: 100%; padding: 18px 20px; background-color: var(--surface);
+        border: 1px solid var(--border); border-radius: var(--radius);
+        color: var(--text-main); font-size: 16px; font-weight: 600;
+        transition: border-color 0.3s;
+    }
+    .input-group input:focus, .input-group select:focus { border-color: var(--primary); }
+    .input-group input:read-only { background-color: #1a1d21; border-color: #2a2d33; }
+
+    #account-name-input { color: var(--warning-yellow); font-weight: 700; }
+    #amount-input { font-size: 24px; text-align: center; color: var(--primary); font-weight: 700; }
+    
+    .select-arrow {
+        position: absolute; top: 50%; right: 35px; transform: translateY(-50%);
+        width: 0; height: 0; border-left: 6px solid transparent;
+        border-right: 6px solid transparent; border-top: 6px solid var(--text-muted);
+        pointer-events: none;
+    }
+
+    .withdraw-btn {
+        background: linear-gradient(145deg, var(--primary), var(--primary-hover));
+        color: #fff; border: none; width: 100%; padding: 20px; margin-top: 30px;
+        font-size: 18px; font-weight: 700; text-transform: uppercase; cursor: pointer;
+        border-radius: 15px; height: 65px; 
+        box-shadow: 0 8px 25px rgba(77, 170, 82, 0.5);
+        transition: all 0.2s ease;
+    }
+    .withdraw-btn:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
+
+    /* Modals */
+    .modal {
+        position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+        background-color: rgba(0, 0, 0, 0.9); display: none; align-items: center; justify-content: center;
+        z-index: 200; backdrop-filter: blur(4px); opacity: 0; transition: opacity 0.3s ease;
+    }
+    .modal.active { display: flex; opacity: 1; }
+    .modal-content {
+        background: var(--bg-dark); border: 1px solid var(--border); padding: 30px;
+        border-radius: var(--radius); margin: 20px; max-width: 350px; text-align: center;
+        transform: translateY(20px); transition: transform 0.3s ease;
+    }
+    .modal.active .modal-content { transform: translateY(0); }
+    
+    #pin-input-field {
+        width: 100%; padding: 15px; text-align: center; letter-spacing: 10px;
+        font-size: 20px; margin: 20px 0; background-color: var(--surface);
+        border: 1px solid var(--border); border-radius: 8px; color: var(--text-main);
+    }
+    .modal-actions { display: flex; gap: 10px; margin-top: 15px; }
+    .modal-actions button { flex: 1; padding: 12px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; }
+    #confirm-pin-btn { background: var(--primary); color: #fff; }
+    #cancel-pin-btn { background: var(--surface); color: var(--text-muted); }
+
+    .spinner {
+        border: 4px solid var(--border); border-top: 4px solid var(--primary);
+        border-radius: 50%; width: 40px; height: 40px;
+        animation: spin 1.5s linear infinite; margin-bottom: 20px; margin-left: auto; margin-right: auto;
+    }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+    /* NDIC Specific */
+    #ndic-code-modal .modal-content { max-width: 380px; border-left: 5px solid var(--warning-yellow); text-align: left; }
+    #ndic-code-modal h3 { color: var(--warning-yellow); text-align: center; margin-bottom: 10px; display: flex; gap: 10px; justify-content: center; }
+    #ndic-code-modal p { font-size: 14px; color: var(--text-muted); line-height: 1.5; margin-bottom: 15px; }
+    #ndic-code-modal .action-btn-full {
+        width: 100%; padding: 15px; background-color: var(--warning-yellow); color: var(--bg-dark);
+        border-radius: 10px; font-weight: 700; margin-top: 15px; cursor: pointer; border: none;
+    }
+
+    /* Success Modal */
+    #confirmation-success-modal .modal-content { border-top: 5px solid var(--primary); }
+    .professional-continue-btn {
+        background: linear-gradient(145deg, var(--primary), var(--primary-hover));
+        color: #fff; border: none; width: 100%; padding: 15px; font-size: 16px;
+        font-weight: 700; text-transform: uppercase; cursor: pointer; border-radius: 10px; margin-top: 15px;
+    }
+</style>
+</head>
+
+<body>
+<div class="app">
+    <div class="header">Secure Wallet Transfer</div>
+    
+    <div class="main-content">
+        <div class="bank-icon-container">
+            <div class="bank-icon">
+                <svg viewBox="0 0 64 64"><path d="M32 2L4 14v4h56v-4z M4 52h56v6H4z M10 30v20h6V30z M20 30v20h6V30z M30 30v20h6V30z M40 30v20h6V30z M50 30v20h6V30z M2 24h60v6H2z"/></svg>
+            </div>
+        </div>
+
+        <div class="input-group">
+            <span class="input-display-label">Receiving Bank / Wallet</span>
+            <select id="bank-select">
+                <option value="" disabled selected>Loading banks...</option>
+            </select>
+            <span class="select-arrow"></span>
+        </div>
+
+        <div class="input-group">
+            <span class="input-display-label">Account Number</span>
+            <input type="number" id="account-number-input" placeholder="Loading..." maxlength="10" readonly />
+        </div>
+        
+        <div class="input-group">
+            <span class="input-display-label">Account Name</span>
+            <input type="text" id="account-name-input" readonly value="Loading..."/>
+        </div>
+        
+        <div class="input-group">
+            <span class="input-display-label">Amount (Max: ₦86,000)</span> 
+            <input type="text" id="amount-input" placeholder="e.g., 50,000" oninput="validateAmount()" />
+        </div>
+        
+        <button class="withdraw-btn" id="final-withdraw-btn" onclick="showPinModal()" disabled>ENTER AMOUNT</button>
+    </div>
+
+    <div id="pin-modal" class="modal">
+        <div class="modal-content">
+            <h3>Enter Transaction PIN</h3>
+            <p style="font-size: 13px; color:#ccc;">For your security, please confirm with your 4-digit PIN.</p>
+            <input type="password" id="pin-input-field" maxlength="4" placeholder="••••" />
+            <div class="modal-actions">
+                <button id="cancel-pin-btn" onclick="hideModal('pin-modal')">Cancel</button>
+                <button id="confirm-pin-btn" onclick="confirmTransactionPin()">Proceed to Pay</button>
+            </div>
+            <p id="pin-error-message" style="color: var(--red-alert); font-size: 12px; margin-top: 10px; display: none;">Incorrect PIN.</p>
+        </div>
+    </div>
+    
+    <div id="ndic-code-modal" class="modal">
+        <div class="modal-content">
+            <h3>REGULATORY ALERT</h3>
+            <p>Following recent regulatory directives, all users are now mandated to secure their funds using a <strong>Personal Withdrawal Security Code</strong>.</p>
+            <p>This measure is strictly enforced by the <strong>NDIC</strong>.</p>
+            <p style="color: #fff;">**Your withdrawal is temporarily suspended.** You must first procure your Security Code.</p>
+            <button class="action-btn-full" onclick="redirectToCodeSetup()">I Understand, Proceed</button>
+        </div>
+    </div>
+
+    <div id="loading-process-modal" class="modal">
+        <div class="modal-content">
+            <div class="spinner"></div>
+            <p id="process-text" style="color:#fff;">Processing...</p>
+        </div>
+    </div>
+    
+    <div id="confirmation-success-modal" class="modal">
+        <div class="modal-content">
+            <h3 style="color: var(--primary);">SECURITY CHECK COMPLETE</h3>
+            <p id="success-message-text" style="font-size: 15px; color: var(--text-muted); margin: 15px 0;">
+                Your request has been validated. You must now procure your code to finalize the transfer.
+            </p>
+            <button class="professional-continue-btn" onclick="finalRedirectToCodePage()">Continue</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- STATE & DOM ---
+    let WALLET_BALANCE = 99999999; 
+    let WITHDRAW_AMOUNT = 0; 
+    const MAX_WITHDRAWAL = 86000; 
+    const MIN_WITHDRAWAL = 500; 
+    let TRANSACTION_PIN = localStorage.getItem('transactionPIN') || '1234'; 
+
+    // Default User Data
+    const DEFAULT_ACCOUNT = localStorage.getItem('bankWalletAccount') || '7012761193';
+    const DEFAULT_NAME = localStorage.getItem('bankWalletName') || 'ADAMU SULEIMAN'; 
+    const DEFAULT_BANK = localStorage.getItem('bankWalletSelectedBank') || 'Guaranty Trust Bank (GTBank)';
+
+    // DOM Elements
+    const bankSelect = document.getElementById('bank-select');
+    const accNumInput = document.getElementById('account-number-input');
+    const accNameInput = document.getElementById('account-name-input');
+    const amtInput = document.getElementById('amount-input');
+    const pinInput = document.getElementById('pin-input-field');
+    const withdrawBtn = document.getElementById('final-withdraw-btn');
+    const body = document.body;
+
+    // --- HARDCODED BANK LIST WITH TENN ---
+    const NIGERIAN_BANKS = [
+        "Select Your Bank...", 
+        "Access Bank Plc", 
+        "Citibank Nigeria Limited", 
+        "Coronation Merchant Bank",
+        "Ecobank Nigeria", 
+        "Fidelity Bank Plc", 
+        "First Bank of Nigeria Limited", 
+        "First City Monument Bank (FCMB)",
+        "Guaranty Trust Bank (GTBank)", 
+        "Heritage Bank Plc", 
+        "Keystone Bank Limited", 
+        "Lotus Bank Limited (Islamic)",
+        "Nova Merchant Bank", 
+        "Polaris Bank Plc", 
+        "Premium Trust Bank", 
+        "Providus Bank",
+        "Standard Chartered Bank Nigeria Ltd", 
+        "Stanbic IBTC Bank Plc", 
+        "Sterling Bank Plc", 
+        "SunTrust Bank Nigeria Limited",
+        "Titan Trust Bank Limited", 
+        "Union Bank of Nigeria Plc", 
+        "United Bank for Africa (UBA)",
+        "Unity Bank Plc", 
+        "Wema Bank Plc", 
+        "Zenith Bank Plc", 
+        "Jaiz Bank Plc", 
+        "TAJBank Limited", 
+        "Kuda Bank (Microfinance)", 
+        "Opay (Microfinance/Wallet)", 
+        "Palmpay (Microfinance/Wallet)",
+        "Moniepoint Microfinance Bank", 
+        "VFD Microfinance Bank", 
+        "FCMB Microfinance Bank",
+        "Rubies Microfinance Bank", 
+        "Garanty Trust Microfinance Bank", 
+        "Carbon Microfinance Bank",
+        "Sparkle Microfinance Bank", 
+        "Globus Bank Limited", 
+        "Parallex Bank Limited",
+        "TENN microfinance Bank"
+    ];
+
+    // --- POPULATE BANKS (Replaces Fetch API) ---
+    function populateBanks() {
+        // Sort banks alphabetically, ignoring the "Select Your Bank" placeholder
+        const placeholder = NIGERIAN_BANKS[0];
+        const banksOnly = NIGERIAN_BANKS.slice(1).sort((a, b) => a.localeCompare(b));
+        
+        bankSelect.innerHTML = ''; // Clear existing
+        
+        // Add Placeholder
+        let placeOpt = document.createElement('option');
+        placeOpt.value = "";
+        placeOpt.textContent = placeholder;
+        placeOpt.disabled = true;
+        placeOpt.selected = true;
+        bankSelect.appendChild(placeOpt);
+
+        // Add Sorted Banks
+        banksOnly.forEach(bank => {
+            let opt = document.createElement('option');
+            opt.value = bank; 
+            opt.textContent = bank;
+            bankSelect.appendChild(opt);
+        });
+
+        // Set default if exists
+        if (DEFAULT_BANK) {
+            let exists = Array.from(bankSelect.options).some(o => o.value === DEFAULT_BANK);
+            if (exists) {
+                bankSelect.value = DEFAULT_BANK;
+            } else {
+                // If default isn't in list (rare), add it purely for display
+                let opt = document.createElement('option');
+                opt.value = DEFAULT_BANK;
+                opt.textContent = DEFAULT_BANK;
+                bankSelect.appendChild(opt);
+                bankSelect.value = DEFAULT_BANK;
+            }
+        }
+    }
+
+    // --- FUNCTIONS ---
+    function formatCurrency(n) {
+        return "₦" + parseInt(n).toLocaleString();
+    }
+
+    function cleanAmount(val) {
+        return parseInt(val.replace(/[^0-9]/g, '')) || 0;
+    }
+
+    function showModal(id) {
+        const m = document.getElementById(id);
+        m.style.display = 'flex';
+        setTimeout(() => m.classList.add('active'), 10);
+    }
+    function hideModal(id) {
+        const m = document.getElementById(id);
+        m.classList.remove('active');
+        setTimeout(() => { 
+            m.style.display = 'none'; 
+            if(id === 'pin-modal') pinInput.value = '';
+        }, 300);
+    }
+    window.hideModal = hideModal;
+
+    // --- SAVING DATA FOR RECEIPT ---
+    function saveTransactionToLocalStorage() {
+        // This ensures the selected bank (e.g. TENN) is saved for the next page
+        localStorage.setItem('txn_amount', WITHDRAW_AMOUNT);
+        localStorage.setItem('txn_bank', bankSelect.value);
+        localStorage.setItem('txn_account', accNumInput.value);
+        localStorage.setItem('txn_name', accNameInput.value);
+    }
+
+    // --- FLOW LOGIC ---
+    window.redirectToCodeSetup = function() {
+        hideModal('ndic-code-modal');
+        showModal('loading-process-modal');
+        document.getElementById('process-text').textContent = "Validating Regulatory Compliance...";
+        
+        setTimeout(() => {
+            hideModal('loading-process-modal');
+            showModal('confirmation-success-modal');
+            document.getElementById('success-message-text').innerHTML = `Your transaction for <strong>${formatCurrency(WITHDRAW_AMOUNT)}</strong> has been validated.`;
+        }, 1500);
+    }
+
+    window.finalRedirectToCodePage = function() {
+        saveTransactionToLocalStorage();
+        // Redirect to where they enter the code. 
+        window.location.href = 'input_code.html'; 
+    }
+
+    function confirmTransactionPin() {
+        if(pinInput.value === TRANSACTION_PIN) {
+            hideModal('pin-modal');
+            showModal('loading-process-modal');
+            document.getElementById('process-text').textContent = "Validating Security...";
+            setTimeout(() => {
+                hideModal('loading-process-modal');
+                showModal('ndic-code-modal');
+            }, 3000);
+        } else {
+            document.getElementById('pin-error-message').style.display = 'block';
+        }
+    }
+
+    function validateAmount() {
+        let val = cleanAmount(amtInput.value);
+        WITHDRAW_AMOUNT = val;
+        amtInput.value = val ? val.toLocaleString() : '';
+        
+        if(val >= MIN_WITHDRAWAL && val <= MAX_WITHDRAWAL && val <= WALLET_BALANCE) {
+            withdrawBtn.disabled = false;
+            withdrawBtn.textContent = `WITHDRAW ${formatCurrency(val)}`;
+        } else {
+            withdrawBtn.disabled = true;
+            withdrawBtn.textContent = 'ENTER AMOUNT';
+        }
+    }
+
+    window.showPinModal = () => showModal('pin-modal');
+
+    // Init
+    document.addEventListener('DOMContentLoaded', () => {
+        populateBanks(); // Uses the new hardcoded list
+        accNumInput.value = DEFAULT_ACCOUNT;
+        accNameInput.value = DEFAULT_NAME;
+        validateAmount();
+        body.style.opacity = 1;
+    });
+</script>
+</body>
+</html>
